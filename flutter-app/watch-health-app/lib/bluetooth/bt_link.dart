@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bluetooth_classic_serial/flutter_bluetooth_classic.dart';
 
-import 'protocol/byte_link.dart';
+import '../protocol/byte_link.dart';
 
 /// RFCOMM (SPP, UUID 0x1101) link to a bonded watch.
 class BtLink implements ByteLink {

@@ -7,7 +7,7 @@ product id `SH9Q`, Honor Health loads a separate vendor SDK:
 `com.realthread.persimwear`, whose protocol logic is Python
 (`assets/python/`) run by `libpersimwear.so`.
 
-The Dart implementation is in `flutter-app/lib/protocol/`. All multi-byte
+The Dart implementation is in `flutter-app/watch-health-app/lib/protocol/`. All multi-byte
 values are big-endian unless stated otherwise.
 
 ## Layer stack
@@ -139,7 +139,7 @@ The input is UBJSON:
   the same taskId. `sendMsgWithoutResult` uses taskId -1.
 
 Golden (enable live HR, timestamp 1700000000123, pkt 0 / frame 1): see
-`goldEnableFrame` in `flutter-app/test/app_messages_test.dart`.
+`goldEnableFrame` in `flutter-app/watch-health-app/test/app_messages_test.dart`.
 
 ### Watch app ids (`MsgAppIdEnum`)
 `com.realthread.Settings`, `.FindPhone`, `.Sport`, `launcher`,
@@ -172,7 +172,7 @@ The input is UBJSON. Key order follows Java `Tsdb.query` + `ExecService`:
 The reply is UBJSON: `{result, buf_is_full, count, records:[{ts, d}, …], …}`.
 - `result` 0 means OK. `-1` with no records means the table doesn't exist.
 - If `buf_is_full` is true, the phone re-sends with `index += count` (paging).
-- Golden spo2 query: `goldTsdbFrame` in `flutter-app/test/tsdb_test.dart`.
+- Golden spo2 query: `goldTsdbFrame` in `flutter-app/watch-health-app/test/tsdb_test.dart`.
 
 | Table | On this watch | `d` format |
 |---|---|---|

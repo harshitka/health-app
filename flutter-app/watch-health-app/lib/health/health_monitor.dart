@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bluetooth_classic_serial/flutter_bluetooth_classic.dart';
 
-import '../bt_link.dart';
+import '../bluetooth/bt_link.dart';
 import '../protocol/app_messages.dart';
 import '../protocol/tsdb.dart';
 import '../protocol/watch_session.dart';
