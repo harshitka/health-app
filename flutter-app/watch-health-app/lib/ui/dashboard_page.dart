@@ -5,6 +5,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../health/health_monitor.dart';
 import 'log_page.dart';
 import 'widgets/metric_card.dart';
+import 'widgets/sleep_card.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -133,6 +134,12 @@ class _DashboardPageState extends State<DashboardPage> {
                   metric: metric,
                   live: metric == m.heartRate && m.liveHeartRate,
                 ),
+              SleepCard(
+                night: m.lastNight,
+                naps: m.recentNaps,
+                synced: m.sleepSynced,
+                error: m.sleepError,
+              ),
             ],
           ),
         );

@@ -181,7 +181,7 @@ The reply is UBJSON: `{result, buf_is_full, count, records:[{ts, d}, …], …}`
 | `activity_stress` | yes | `{score, measureType}` |
 | `activity_motion` | yes | `{sT, sL[8], cL[8], dL[8]}` (see below) |
 | `activity_status` | yes | `{status, duration, startTime}` |
-| `activity_sleep` | yes (0 records seen) | string (format unknown) |
+| `activity_sleep` | yes | sleep session object (see below) |
 | `activity_step`, `activity_calorie`, `activity_distance`, `activity_duration` | **no** (result -1) | |
 | `heartRate_highest`, `heartRate_lowest`, `activity_strength ` (sic, trailing space), `sports_*` | untested | |
 
@@ -189,6 +189,23 @@ The reply is UBJSON: `{result, buf_is_full, count, records:[{ts, d}, …], …}`
 minutes starting at `((sT - 60) / 60) * 60`. The per-minute arrays are `sL`
 steps, `cL` calories (units unknown, 4000 seen at rest) and `dL` distance.
 Today's steps = sum of `sL` over today's records.
+
+`activity_sleep` (parsed like the stock `com.hihonor.sciSleep.SleepData`): one
+record per session.
+
+```
+{type, awake, light_sleep, deep_sleep, eye_move, enter_sleep_stamp,
+ exit_sleep_stamp, times, states:[{timestamp, value}, …]}
+```
+- `type`: 0 is a night's sleep, 1 is a nap. Naps only have light sleep.
+- Durations are in minutes. `times` is the total.
+- Each state runs until the next state's timestamp. The first one starts at
+  `enter_sleep_stamp`, and the last one ends at `exit_sleep_stamp`.
+- State `value`: 0 awake, 1 REM (`eye_move`), 2 light, 3 deep. These were
+  checked by summing the segments, both on the stock sample and on a real night;
+  the sums match the totals exactly.
+- A night that starts in the evening belongs to the next day (the stock app uses a
+  20:00 cut-off). The app queries the last 36 h.
 
 There is also a bulk path the app doesn't use: `WearSystem.syncSystemData` pulls
 the raw FlashDB files (`/data/share/system/<table>`, TSL sectors of 4096 bytes,

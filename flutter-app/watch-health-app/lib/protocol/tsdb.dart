@@ -129,6 +129,100 @@ class MotionRecord {
   }
 }
 
+enum SleepStage { awake, rem, light, deep, unknown }
+
+/// One stage segment of a sleep session.
+class SleepSegment {
+  SleepSegment(this.stage, this.start, this.end);
+  final SleepStage stage;
+  final DateTime start;
+  final DateTime end;
+  Duration get duration => end.difference(start);
+}
+
+/// An `activity_sleep` record (parsed like the stock `SleepData`).
+/// `type` 0 is a night's sleep, 1 a nap. State codes, checked against the
+/// stock sample and real data: 0 awake, 1 REM (`eye_move`), 2 light, 3 deep.
+class SleepRecord {
+  SleepRecord({
+    required this.isNap,
+    required this.start,
+    required this.end,
+    required this.awakeMin,
+    required this.lightMin,
+    required this.deepMin,
+    required this.remMin,
+    required this.totalMin,
+    required this.segments,
+  });
+
+  final bool isNap;
+  final DateTime start;
+  final DateTime end;
+  final int awakeMin;
+  final int lightMin;
+  final int deepMin;
+  final int remMin;
+  final int totalMin; // `times`
+  final List<SleepSegment> segments;
+
+  static DateTime _t(int s) =>
+      DateTime.fromMillisecondsSinceEpoch(s * 1000, isUtc: true).toLocal();
+
+  static SleepStage _stage(int v) => switch (v) {
+    0 => SleepStage.awake,
+    1 => SleepStage.rem,
+    2 => SleepStage.light,
+    3 => SleepStage.deep,
+    _ => SleepStage.unknown,
+  };
+
+  static SleepRecord? parse(Object? d) {
+    Object? v = d;
+    if (v is String) {
+      try {
+        v = jsonDecode(v);
+      } catch (_) {
+        return null;
+      }
+    }
+    if (v is! Map) return null;
+    int i(String k) => (v as Map)[k] is num ? (v[k] as num).toInt() : 0;
+    final enter = i('enter_sleep_stamp');
+    final exit = i('exit_sleep_stamp');
+    if (enter <= 0 || exit <= enter) return null;
+    final states = <(int, int)>[];
+    final raw = v['states'];
+    if (raw is List) {
+      for (final s in raw) {
+        if (s is Map && s['timestamp'] is num && s['value'] is num) {
+          states.add((
+            (s['timestamp'] as num).toInt(),
+            (s['value'] as num).toInt(),
+          ));
+        }
+      }
+    }
+    final segs = <SleepSegment>[];
+    for (var k = 0; k < states.length; k++) {
+      final a = k == 0 ? enter : states[k].$1;
+      final b = k == states.length - 1 ? exit : states[k + 1].$1;
+      if (b > a) segs.add(SleepSegment(_stage(states[k].$2), _t(a), _t(b)));
+    }
+    return SleepRecord(
+      isNap: i('type') != 0,
+      start: _t(enter),
+      end: _t(exit),
+      awakeMin: i('awake'),
+      lightMin: i('light_sleep'),
+      deepMin: i('deep_sleep'),
+      remMin: i('eye_move'),
+      totalMin: i('times'),
+      segments: segs,
+    );
+  }
+}
+
 /// One page of a `tsdb_query` reply.
 class TsdbPage {
   TsdbPage({

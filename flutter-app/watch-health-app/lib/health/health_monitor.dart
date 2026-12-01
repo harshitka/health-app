@@ -270,10 +270,49 @@ class HealthMonitor extends ChangeNotifier {
         }
         notifyListeners();
       }
+      if (_session == s) await _syncSleep(s, to);
     } finally {
       syncing = false;
       notifyListeners();
     }
+  }
+
+  /// Sleep sessions (night sleep and naps) from the last 36 h, oldest first.
+  List<SleepRecord> sleep = [];
+  String? sleepError;
+  DateTime? sleepSynced;
+
+  /// The most recent night's sleep, if any.
+  SleepRecord? get lastNight => sleep.where((r) => !r.isNap).lastOrNull;
+
+  /// Naps that ended after the last night's sleep, or in the last 24 h.
+  List<SleepRecord> get recentNaps {
+    final since =
+        lastNight?.end ?? DateTime.now().subtract(const Duration(hours: 24));
+    return sleep.where((r) => r.isNap && r.end.isAfter(since)).toList();
+  }
+
+  /// Reads `activity_sleep` for the last 36 h, so a night that started
+  /// yesterday evening is included.
+  Future<void> _syncSleep(WatchSession s, int toSec) async {
+    try {
+      final recs = await s.tsdbQuery(
+        TsdbTable.sleep,
+        fromSec: toSec - 36 * 3600,
+        toSec: toSec,
+      );
+      final parsed = <SleepRecord>[
+        for (final r in recs) ?SleepRecord.parse(r.value),
+      ]..sort((a, b) => a.start.compareTo(b.start));
+      sleep = parsed;
+      sleepError = null;
+      sleepSynced = DateTime.now();
+      _log('activity_sleep: ${recs.length} records, ${parsed.length} parsed');
+    } catch (e) {
+      sleepError = '$e';
+      _log('activity_sleep: $e');
+    }
+    notifyListeners();
   }
 
   static String _lastRaw(List<TsdbRecord> recs) {
