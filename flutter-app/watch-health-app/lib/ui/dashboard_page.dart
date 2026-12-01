@@ -15,39 +15,67 @@ class DashboardPage extends StatefulWidget {
   State<DashboardPage> createState() => _DashboardPageState();
 }
 
-class _DashboardPageState extends State<DashboardPage> {
+class _DashboardPageState extends State<DashboardPage>
+    with WidgetsBindingObserver {
   final _monitor = HealthMonitor();
   List<BluetoothDevice> _devices = [];
   BluetoothDevice? _selected;
+  String? _setupError;
 
   @override
   void initState() {
     super.initState();
-    _loadDevices();
+    WidgetsBinding.instance.addObserver(this);
+    _start();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _monitor.dispose();
     super.dispose();
   }
 
-  Future<void> _loadDevices() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Save queued readings before Android may stop the app.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _monitor.flush();
+    }
+  }
+
+  /// Loads saved data, then connects to the watch automatically.
+  Future<void> _start() async {
+    await _monitor.init();
+    final watch = await _loadDevices();
+    if (!mounted) return;
+    if (watch == null) {
+      setState(() => _setupError ??= 'No paired HONOR CHOICE watch found');
+      return;
+    }
+    await _monitor.connectWithRetry(watch.address);
+  }
+
+  /// Fills the device list and returns the watch to auto-connect to.
+  Future<BluetoothDevice?> _loadDevices() async {
     final st = await [
       Permission.bluetoothConnect,
       Permission.bluetoothScan,
     ].request();
-    if (st.values.any((s) => !s.isGranted)) return;
+    if (st.values.any((s) => !s.isGranted)) {
+      if (mounted) setState(() => _setupError = 'Bluetooth permission denied');
+      return null;
+    }
     final list = await _monitor.pairedDevices();
-    if (!mounted) return;
+    final watch = _monitor.pickWatch(list);
+    if (!mounted) return null;
     setState(() {
+      _setupError = null;
       _devices = list;
-      _selected =
-          list
-              .where((d) => d.name.toUpperCase().contains('HONOR CHOICE'))
-              .firstOrNull ??
-          list.firstOrNull;
+      _selected = watch ?? list.firstOrNull;
     });
+    return watch;
   }
 
   @override
@@ -58,6 +86,9 @@ class _DashboardPageState extends State<DashboardPage> {
         final m = _monitor;
         final connected = m.state == LinkState.connected;
         final idle = m.state == LinkState.disconnected;
+        // Show setup or connection failures as an error until resolved.
+        final error = idle ? (_setupError ?? m.connectError) : null;
+        final errorColor = Theme.of(context).colorScheme.error;
         return Scaffold(
           appBar: AppBar(
             title: const Text('Watch Health'),
@@ -95,8 +126,8 @@ class _DashboardPageState extends State<DashboardPage> {
                     FilledButton(
                       onPressed: _selected == null
                           ? null
-                          : () => m.connect(_selected!.address),
-                      child: const Text('Connect'),
+                          : () => m.connectWithRetry(_selected!.address),
+                      child: Text(m.connectError == null ? 'Connect' : 'Retry'),
                     )
                   else
                     OutlinedButton(
@@ -109,12 +140,27 @@ class _DashboardPageState extends State<DashboardPage> {
               Row(
                 children: [
                   Icon(
-                    connected ? Icons.watch : Icons.watch_off_outlined,
+                    error != null
+                        ? Icons.error_outline
+                        : connected
+                        ? Icons.watch
+                        : Icons.watch_off_outlined,
                     size: 18,
-                    color: connected ? Colors.teal : Colors.grey,
+                    color: error != null
+                        ? errorColor
+                        : connected
+                        ? Colors.teal
+                        : Colors.grey,
                   ),
                   const SizedBox(width: 6),
-                  Expanded(child: Text(m.status)),
+                  Expanded(
+                    child: Text(
+                      error ?? m.status,
+                      style: error != null
+                          ? TextStyle(color: errorColor)
+                          : null,
+                    ),
+                  ),
                   if (connected && m.battery != null) ...[
                     BatteryIndicator(battery: m.battery!, at: m.batteryAt),
                     const SizedBox(width: 4),
@@ -137,7 +183,32 @@ class _DashboardPageState extends State<DashboardPage> {
               for (final metric in m.metrics)
                 MetricCard(
                   metric: metric,
-                  live: metric == m.heartRate && m.liveHeartRate,
+                  live:
+                      metric == m.heartRate &&
+                      m.liveHrEnabled &&
+                      m.liveHeartRate,
+                  trailing: metric == m.heartRate
+                      ? Tooltip(
+                          message: 'Live heart rate (re-checked every 30 s)',
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(width: 8),
+                              Text(
+                                'Live',
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                              Transform.scale(
+                                scale: 0.7,
+                                child: Switch(
+                                  value: m.liveHrEnabled,
+                                  onChanged: m.setLiveHrEnabled,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : null,
                 ),
               SleepCard(
                 night: m.lastNight,

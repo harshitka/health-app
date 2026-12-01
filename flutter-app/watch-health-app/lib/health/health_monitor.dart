@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bluetooth_classic_serial/flutter_bluetooth_classic.dart';
@@ -7,78 +8,41 @@ import '../bluetooth/bt_link.dart';
 import '../protocol/app_messages.dart';
 import '../protocol/tsdb.dart';
 import '../protocol/watch_session.dart';
+import 'health_store.dart';
+import 'metric.dart';
 
-class Sample {
-  Sample(this.time, this.value);
-  final DateTime time;
-  final int value;
-}
-
-/// One measured quantity: live pushes and/or synced history, newest last.
-class Metric {
-  Metric(
-    this.label,
-    this.unit, {
-    this.table,
-    this.extract = _defaultExtract,
-    this.sumToday = false,
-  });
-  final String label;
-  final String unit;
-  final String? table; // watch tsdb table, if it has synced history
-  final Sample? Function(TsdbRecord r) extract;
-
-  /// Show today's total (e.g. steps) instead of the latest sample.
-  final bool sumToday;
-  final List<Sample> samples = [];
-  String? error;
-
-  DateTime? lastSync;
-
-  Sample? get latest => samples.isEmpty ? null : samples.last;
-
-  Iterable<Sample> get today {
-    final n = DateTime.now();
-    return samples.where(
-      (s) =>
-          s.time.year == n.year &&
-          s.time.month == n.month &&
-          s.time.day == n.day,
-    );
-  }
-
-  int? get displayValue {
-    if (!sumToday) return latest?.value;
-    final t = today.toList();
-    return t.isEmpty ? null : t.fold<int>(0, (a, s) => a + s.value);
-  }
-
-  static Sample? _defaultExtract(TsdbRecord r) {
-    final v = r.intValue;
-    return v == null ? null : Sample(r.time, v);
-  }
-
-  void add(Sample s) {
-    // Keep ordered by time, one sample per second.
-    final sec = s.time.millisecondsSinceEpoch ~/ 1000;
-    samples.removeWhere((x) => x.time.millisecondsSinceEpoch ~/ 1000 == sec);
-    samples.add(s);
-    samples.sort((a, b) => a.time.compareTo(b.time));
-    if (samples.length > 2000) samples.removeRange(0, samples.length - 2000);
-  }
-}
+export 'metric.dart';
 
 enum LinkState { disconnected, connecting, connected }
 
-/// Connects to the watch, keeps live heart rate on, and pulls the watch's
-/// health tables (heart rate, SpO2, stress, steps) every [syncEvery].
+/// Connects to the watch, keeps live heart rate on, pulls the watch's health
+/// tables every [syncEvery], and keeps everything in a local [HealthStore].
 class HealthMonitor extends ChangeNotifier {
-  HealthMonitor({this.syncEvery = const Duration(minutes: 1)});
+  HealthMonitor({
+    this.syncEvery = const Duration(minutes: 5),
+    this.liveCheckEvery = const Duration(seconds: 30),
+    this.connectAttempts = 3,
+    this.retryDelay = const Duration(seconds: 3),
+    HealthStore? store,
+  }) : _store = store ?? HealthStore();
 
   final Duration syncEvery;
-  final FlutterBluetoothClassic _bt = FlutterBluetoothClassic();
 
-  final heartRate = Metric('Heart rate', 'bpm', table: TsdbTable.heartRate);
+  /// How often to check that live heart rate is still arriving.
+  final Duration liveCheckEvery;
+  final int connectAttempts;
+  final Duration retryDelay;
+
+  final HealthStore _store;
+  late final FlutterBluetoothClassic _bt = FlutterBluetoothClassic();
+
+  // Live heart rate arrives about once per second; keep one value per 15 s.
+  final heartRate = Metric(
+    'Heart rate',
+    'bpm',
+    table: TsdbTable.heartRate,
+    bucketSeconds: 15,
+  );
   final spo2 = Metric('SpO2', '%', table: TsdbTable.spo2);
   final stress = Metric('Stress', '', table: TsdbTable.stress);
   // This firmware has no activity_step table; steps live in activity_motion
@@ -94,29 +58,119 @@ class HealthMonitor extends ChangeNotifier {
     },
   );
 
+  List<Metric> get metrics => [heartRate, spo2, stress, steps];
+
   /// Latest watch battery reading, shown in the status bar.
   BatteryInfo? battery;
   DateTime? batteryAt;
 
-  List<Metric> get metrics => [heartRate, spo2, stress, steps];
+  /// Sleep sessions (night sleep and naps) from the last 36 h, oldest first.
+  List<SleepRecord> sleep = [];
+  String? sleepError;
+  DateTime? sleepSynced;
 
   LinkState state = LinkState.disconnected;
   String status = 'Not connected';
+
+  /// Set when connecting failed; the UI shows it as an error.
+  String? connectError;
   String? firmware;
   bool liveHeartRate = false;
   bool syncing = false;
+  DateTime? lastSyncAt;
+
+  /// Address of the last successfully connected watch.
+  String? lastDevice;
   final List<String> log = [];
 
+  bool _initialized = false;
+  bool _connecting = false;
+
+  /// True after the user taps Disconnect; stops automatic reconnects.
+  bool _userDisconnected = false;
   WatchSession? _session;
   DateTime? _lastLiveAt;
   StreamSubscription<WatchMessage>? _msgSub;
   StreamSubscription<BluetoothConnectionState>? _connSub;
-  Timer? _timer;
+  Timer? _syncTimer;
+  Timer? _liveTimer;
+
+  static const _kLastDevice = 'last_device';
+  static const _kBattery = 'battery';
+  static const _kLiveHr = 'live_hr_enabled';
+
+  /// User setting: keep live heart rate streaming while connected. Saved.
+  bool liveHrEnabled = true;
 
   Future<List<BluetoothDevice>> pairedDevices() => _bt.getPairedDevices();
 
+  // ---- storage --------------------------------------------------------------
+
+  /// Opens local storage and loads saved data. Safe to call more than once.
+  Future<void> init() async {
+    if (_initialized) return;
+    _initialized = true;
+    try {
+      await _store.open();
+      final since = DateTime.now().subtract(const Duration(days: 2));
+      for (final m in metrics) {
+        m.addAll(await _store.loadSamples(m.id, since));
+      }
+      await _loadSleep();
+      lastDevice = await _store.getValue(_kLastDevice);
+      liveHrEnabled = await _store.getValue(_kLiveHr) != 'false';
+      final b = await _store.getValue(_kBattery);
+      if (b != null) {
+        final j = jsonDecode(b) as Map<String, Object?>;
+        battery = BatteryInfo(
+          (j['percent'] as num).toInt(),
+          (j['chargeState'] as num?)?.toInt(),
+        );
+        batteryAt = DateTime.fromMillisecondsSinceEpoch(
+          (j['at'] as num).toInt(),
+        );
+      }
+      _log('storage loaded');
+    } catch (e) {
+      _log('storage error: $e');
+    }
+    notifyListeners();
+  }
+
+  /// Writes queued samples to storage (call when the app goes to background).
+  Future<void> flush() async {
+    try {
+      await _store.flush();
+    } catch (e) {
+      _log('storage flush error: $e');
+    }
+  }
+
+  void _record(Metric m, Sample s) {
+    final stored = m.add(s);
+    try {
+      _store.putSample(m.id, stored);
+    } catch (_) {} // storage not open: keep data in memory only
+  }
+
+  Future<void> _loadSleep() async {
+    final since = DateTime.now().subtract(const Duration(hours: 36));
+    sleep = [
+      for (final raw in await _store.loadSleep(since)) ?SleepRecord.parse(raw),
+    ]..sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  // ---- logging and status ---------------------------------------------------
+
   void _log(String line) {
-    log.add('${DateTime.now().toIso8601String().substring(11, 23)}  $line');
+    final stamped =
+        '${DateTime.now().toIso8601String().substring(11, 23)}  $line';
+    log.add(stamped);
+    // Mirror to the Android system log (tag "flutter", prefix "WH") so it
+    // can be read with `adb logcat`; raw frame bytes are left out.
+    if (!line.startsWith('TX ') && !line.startsWith('RX')) {
+      debugPrint('WH $stamped');
+    }
     if (log.length > 1000) log.removeRange(0, log.length - 1000);
     notifyListeners();
   }
@@ -127,10 +181,64 @@ class HealthMonitor extends ChangeNotifier {
     _log('status: $s');
   }
 
-  Future<void> connect(String address) async {
+  // ---- connection -----------------------------------------------------------
+
+  /// Picks the watch to connect to at startup: the last connected one if it
+  /// is still paired, otherwise the first paired "HONOR CHOICE" device.
+  BluetoothDevice? pickWatch(List<BluetoothDevice> paired) =>
+      pickWatchFrom(paired, lastDevice);
+
+  static BluetoothDevice? pickWatchFrom(
+    List<BluetoothDevice> paired,
+    String? lastDevice,
+  ) =>
+      paired.where((d) => d.address == lastDevice).firstOrNull ??
+      paired
+          .where((d) => d.name.toUpperCase().contains('HONOR CHOICE'))
+          .firstOrNull;
+
+  /// Connects, retrying up to [connectAttempts] times. Returns true on success.
+  Future<bool> connectWithRetry(String address) async {
+    if (_connecting) return false;
+    _connecting = true;
+    _userDisconnected = false;
+    connectError = null;
+    String? lastErr;
+    try {
+      for (var attempt = 1; attempt <= connectAttempts; attempt++) {
+        if (attempt > 1) await Future<void>.delayed(retryDelay);
+        if (_userDisconnected) return false;
+        final label = connectAttempts > 1
+            ? 'Connecting (attempt $attempt of $connectAttempts)…'
+            : 'Connecting…';
+        lastErr = await _connectOnce(address, label);
+        if (lastErr == null) return true;
+      }
+    } finally {
+      _connecting = false;
+    }
+    connectError =
+        'Could not connect after $connectAttempts attempts: $lastErr';
+    _setStatus(connectError!, LinkState.disconnected);
+    return false;
+  }
+
+  /// After the link drops on its own, reconnect with the same retry limit.
+  void _reconnectSoon(String address) {
+    if (_userDisconnected || _connecting) return;
+    Future<void>.delayed(retryDelay, () {
+      if (_userDisconnected || _connecting) return;
+      if (state != LinkState.disconnected) return;
+      _log('reconnecting after link loss');
+      connectWithRetry(address);
+    });
+  }
+
+  /// One connection attempt. Returns null on success, else the error text.
+  Future<String?> _connectOnce(String address, String label) async {
     await _teardown(stopLive: false);
     _lastLiveAt = null;
-    _setStatus('Connecting…', LinkState.connecting);
+    _setStatus(label, LinkState.connecting);
     try {
       // The plugin's connect() returns as soon as it *starts* connecting; the
       // socket is ready only after a CONNECTED event.
@@ -144,9 +252,12 @@ class HealthMonitor extends ChangeNotifier {
           return;
         }
         if (!c.isConnected && state != LinkState.disconnected) {
+          final wasConnected = state == LinkState.connected;
           _log('link lost: ${c.status}');
           _teardown(stopLive: false);
           _setStatus('Disconnected (link lost)', LinkState.disconnected);
+          // A drop during the handshake is handled by the retry loop.
+          if (wasConnected) _reconnectSoon(address);
         }
       });
       if (!await _bt.connect(address)) {
@@ -168,14 +279,16 @@ class HealthMonitor extends ChangeNotifier {
       await s.linkUp();
       final info = await s.deviceInfo();
       firmware = info['udbd.ver'];
+      connectError = null;
       _setStatus('Connected (service $firmware)', LinkState.connected);
+      lastDevice = address;
+      unawaited(_store.setValue(_kLastDevice, address).catchError((_) {}));
 
-      liveHeartRate = await s.setRealtimeHeart(true);
-      _lastLiveAt = DateTime.now(); // grace period before re-enabling
-      _log('live heart rate ${liveHeartRate ? 'on' : 'not confirmed'}');
+      if (liveHrEnabled) await _startLive(s);
 
-      unawaited(syncNow());
-      _timer = Timer.periodic(syncEvery, (_) => syncNow());
+      unawaited(syncNow(reason: 'connect'));
+      _syncTimer = Timer.periodic(syncEvery, (_) => syncNow(reason: 'timer'));
+      return null;
     } catch (e) {
       _log('connect error: $e');
       await _teardown(stopLive: false);
@@ -183,17 +296,21 @@ class HealthMonitor extends ChangeNotifier {
         await _bt.disconnect(); // stop a still-pending plugin connect
       } catch (_) {}
       _setStatus('Not connected: $e', LinkState.disconnected);
+      return '$e';
     }
   }
 
   Future<void> disconnect() async {
+    _userDisconnected = true;
     await _teardown(stopLive: true);
     _setStatus('Not connected', LinkState.disconnected);
   }
 
   Future<void> _teardown({required bool stopLive}) async {
-    _timer?.cancel();
-    _timer = null;
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    _liveTimer?.cancel();
+    _liveTimer = null;
     final s = _session;
     if (stopLive && liveHeartRate && s != null) {
       try {
@@ -212,40 +329,107 @@ class HealthMonitor extends ChangeNotifier {
         await _bt.disconnect();
       } catch (_) {}
     }
+    unawaited(flush());
   }
+
+  // ---- live data ------------------------------------------------------------
 
   void _onMessage(WatchMessage m) {
     final now = m.watchTime ?? DateTime.now();
     if (m.heartRate case final bpm? when bpm > 0) {
-      heartRate.add(Sample(now, bpm));
+      _record(heartRate, Sample(now, bpm));
       _lastLiveAt = DateTime.now();
     } else if (m.stressScore case final score? when score > 0) {
-      stress.add(Sample(now, score));
+      _record(stress, Sample(now, score));
     } else if (m.batteryPercent case final pct?) {
       battery = BatteryInfo(pct, m.chargeState);
       batteryAt = now;
+      unawaited(
+        _store
+            .setValue(
+              _kBattery,
+              jsonEncode({
+                'percent': pct,
+                'chargeState': m.chargeState,
+                'at': now.millisecondsSinceEpoch,
+              }),
+            )
+            .catchError((_) {}),
+      );
     } else {
       return;
     }
     notifyListeners();
   }
 
-  /// Asks the watch to flush its activity data, then reads today's records
-  /// from each health table.
-  Future<void> syncNow() async {
+  Future<void> _startLive(WatchSession s) async {
+    try {
+      liveHeartRate = await s.setRealtimeHeart(true);
+      _log('live heart rate ${liveHeartRate ? 'on' : 'not confirmed'}');
+    } catch (e) {
+      _log('live heart rate start failed: $e');
+    }
+    _lastLiveAt = DateTime.now(); // grace period before re-enabling
+    _liveTimer?.cancel();
+    _liveTimer = Timer.periodic(liveCheckEvery, (_) => _checkLive());
+  }
+
+  Future<void> _stopLive(WatchSession s) async {
+    _liveTimer?.cancel();
+    _liveTimer = null;
+    try {
+      await s.setRealtimeHeart(false);
+      _log('live heart rate off');
+    } catch (e) {
+      _log('live heart rate stop failed: $e');
+    }
+    liveHeartRate = false;
+  }
+
+  /// Turns live heart rate on or off, saves the choice, and applies it now if
+  /// connected. Off stops the stream and the 30 s keep-alive check.
+  Future<void> setLiveHrEnabled(bool on) async {
+    liveHrEnabled = on;
+    notifyListeners();
+    unawaited(
+      _store.setValue(_kLiveHr, on ? 'true' : 'false').catchError((_) {}),
+    );
+    final s = _session;
+    if (s == null || state != LinkState.connected) return;
+    on ? await _startLive(s) : await _stopLive(s);
+    notifyListeners();
+  }
+
+  /// The watch sometimes stops (or never starts) the live stream; re-send the
+  /// stock enable command when no reading arrived for [liveCheckEvery].
+  Future<void> _checkLive() async {
+    final s = _session;
+    if (s == null || !liveHrEnabled) return;
+    final last = _lastLiveAt;
+    if (last != null && DateTime.now().difference(last) <= liveCheckEvery) {
+      return;
+    }
+    try {
+      liveHeartRate = await s.setRealtimeHeart(true);
+      _lastLiveAt = DateTime.now(); // wait a full period before trying again
+      _log('live heart rate re-enabled (${liveHeartRate ? 'ok' : 'no ack'})');
+    } catch (e) {
+      _log('live heart rate re-enable failed: $e');
+    }
+    notifyListeners();
+  }
+
+  // ---- periodic sync ----------------------------------------------------------
+
+  /// Asks the watch to flush its activity data, reads its battery, then reads
+  /// today's records from each health table and the last 36 h of sleep.
+  Future<void> syncNow({String reason = 'manual'}) async {
     final s = _session;
     if (s == null || syncing) return;
     syncing = true;
+    _log('sync start ($reason)');
     notifyListeners();
     try {
-      // The watch sometimes stops (or never starts) the live stream; re-send
-      // the stock enable command when no reading arrived for 30 s.
-      final last = _lastLiveAt;
-      if (last == null ||
-          DateTime.now().difference(last) > const Duration(seconds: 30)) {
-        liveHeartRate = await s.setRealtimeHeart(true);
-        _log('live heart rate re-enabled (${liveHeartRate ? 'ok' : 'no ack'})');
-      }
       final ack = await s.requestAppMessage(
         appActiveRecord,
         intentActivateDataRequest,
@@ -271,7 +455,7 @@ class HealthMonitor extends ChangeNotifier {
           final recs = await s.tsdbQuery(m.table!, fromSec: from, toSec: to);
           for (final r in recs) {
             final sample = m.extract(r);
-            if (sample != null) m.add(sample);
+            if (sample != null) _record(m, sample);
           }
           m.error = null;
           m.lastSync = DateTime.now();
@@ -283,16 +467,14 @@ class HealthMonitor extends ChangeNotifier {
         notifyListeners();
       }
       if (_session == s) await _syncSleep(s, to);
+      lastSyncAt = DateTime.now();
+      await flush();
+      _log('sync done ($reason)');
     } finally {
       syncing = false;
       notifyListeners();
     }
   }
-
-  /// Sleep sessions (night sleep and naps) from the last 36 h, oldest first.
-  List<SleepRecord> sleep = [];
-  String? sleepError;
-  DateTime? sleepSynced;
 
   /// The most recent night's sleep, if any.
   SleepRecord? get lastNight => sleep.where((r) => !r.isNap).lastOrNull;
@@ -305,7 +487,7 @@ class HealthMonitor extends ChangeNotifier {
   }
 
   /// Reads `activity_sleep` for the last 36 h, so a night that started
-  /// yesterday evening is included.
+  /// yesterday evening is included, and stores each session.
   Future<void> _syncSleep(WatchSession s, int toSec) async {
     try {
       final recs = await s.tsdbQuery(
@@ -313,13 +495,28 @@ class HealthMonitor extends ChangeNotifier {
         fromSec: toSec - 36 * 3600,
         toSec: toSec,
       );
-      final parsed = <SleepRecord>[
-        for (final r in recs) ?SleepRecord.parse(r.value),
-      ]..sort((a, b) => a.start.compareTo(b.start));
-      sleep = parsed;
+      var parsed = 0;
+      for (final r in recs) {
+        final rec = SleepRecord.parse(r.value);
+        if (rec == null) continue;
+        parsed++;
+        try {
+          await _store.putSleep(
+            rec.start.millisecondsSinceEpoch ~/ 1000,
+            rec.end.millisecondsSinceEpoch ~/ 1000,
+            r.value,
+          );
+        } catch (_) {}
+      }
+      try {
+        await _loadSleep();
+      } catch (_) {
+        sleep = [for (final r in recs) ?SleepRecord.parse(r.value)]
+          ..sort((a, b) => a.start.compareTo(b.start));
+      }
       sleepError = null;
       sleepSynced = DateTime.now();
-      _log('activity_sleep: ${recs.length} records, ${parsed.length} parsed');
+      _log('activity_sleep: ${recs.length} records, $parsed parsed');
     } catch (e) {
       sleepError = '$e';
       _log('activity_sleep: $e');
@@ -338,6 +535,7 @@ class HealthMonitor extends ChangeNotifier {
   @override
   void dispose() {
     _teardown(stopLive: true);
+    unawaited(_store.close().catchError((_) {}));
     super.dispose();
   }
 }

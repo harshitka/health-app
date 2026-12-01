@@ -4,9 +4,17 @@ import '../../health/health_monitor.dart';
 import 'sparkline.dart';
 
 class MetricCard extends StatelessWidget {
-  const MetricCard({super.key, required this.metric, this.live = false});
+  const MetricCard({
+    super.key,
+    required this.metric,
+    this.live = false,
+    this.trailing,
+  });
   final Metric metric;
   final bool live;
+
+  /// Optional control shown next to the label (e.g. the live switch).
+  final Widget? trailing;
 
   static String _hm(DateTime t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -29,13 +37,20 @@ class MetricCard extends StatelessWidget {
         child: Row(
           children: [
             SizedBox(
-              width: 130,
+              width: 170,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    metric.label,
-                    style: Theme.of(context).textTheme.labelLarge,
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          metric.label,
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
+                      ),
+                      ?trailing,
+                    ],
                   ),
                   Text(
                     value == null ? '--' : '$value ${metric.unit}'.trim(),
