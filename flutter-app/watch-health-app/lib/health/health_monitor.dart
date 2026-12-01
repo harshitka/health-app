@@ -32,6 +32,7 @@ class Metric {
   final bool sumToday;
   final List<Sample> samples = [];
   String? error;
+
   DateTime? lastSync;
 
   Sample? get latest => samples.isEmpty ? null : samples.last;
@@ -92,9 +93,12 @@ class HealthMonitor extends ChangeNotifier {
       return m == null ? null : Sample(m.start, m.steps);
     },
   );
-  final battery = Metric('Battery', '%');
 
-  List<Metric> get metrics => [heartRate, spo2, stress, steps, battery];
+  /// Latest watch battery reading, shown in the status bar.
+  BatteryInfo? battery;
+  DateTime? batteryAt;
+
+  List<Metric> get metrics => [heartRate, spo2, stress, steps];
 
   LinkState state = LinkState.disconnected;
   String status = 'Not connected';
@@ -218,7 +222,8 @@ class HealthMonitor extends ChangeNotifier {
     } else if (m.stressScore case final score? when score > 0) {
       stress.add(Sample(now, score));
     } else if (m.batteryPercent case final pct?) {
-      battery.add(Sample(now, pct));
+      battery = BatteryInfo(pct, m.chargeState);
+      batteryAt = now;
     } else {
       return;
     }
@@ -248,6 +253,13 @@ class HealthMonitor extends ChangeNotifier {
         timeout: const Duration(seconds: 8),
       );
       _log('sync notice ${ack == null ? 'not answered' : 'answered'}');
+
+      // The reply also arrives on the message stream, where _onMessage
+      // records it; this only logs the outcome.
+      final bat = await s.getBattery();
+      _log(
+        'battery: ${bat == null ? 'no reply' : '${bat.percent}% ${bat.stateLabel}'}',
+      );
 
       final now = DateTime.now();
       final from =

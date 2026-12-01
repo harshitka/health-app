@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'ubjson.dart';
 
 /// Watch app ids (`MsgAppIdEnum` in the stock app).
+const String appLauncher = 'launcher';
 const String appHeartRate = 'com.realthread.Heartrate';
 const String appActiveRecord = 'com.realthread.ActiveRecord';
 
@@ -53,6 +54,10 @@ class WatchMessage {
   int? get batteryPercent =>
       intent == intentBattery ? _int(data['battery']) : null;
 
+  /// Raw `chargeState` of a battery report (0, 1 or 2; see [BatteryInfo]).
+  int? get chargeState =>
+      intent == intentBattery ? _int(data['chargeState']) : null;
+
   static int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('$v');
 
   /// The watch's own time for the reading (`data.timestamp`, unix seconds).
@@ -89,6 +94,28 @@ class WatchMessage {
 
   @override
   String toString() => 'WatchMessage($from -> $to intent=$intent data=$data)';
+}
+
+/// Watch battery level.
+///
+/// `chargeState` meaning is inferred: the stock app maps 0/1/2 to three
+/// distinct WearEngine states, and 1 is "charging" in both schemes. 0 is
+/// taken as not charging and 2 as full.
+class BatteryInfo {
+  BatteryInfo(this.percent, this.chargeState);
+  final int percent;
+  final int? chargeState;
+
+  bool get charging => chargeState == 1;
+  bool get full => chargeState == 2;
+
+  String get stateLabel => switch (chargeState) {
+    0 => 'not charging',
+    1 => 'charging',
+    2 => 'full',
+    null => '',
+    _ => 'state $chargeState',
+  };
 }
 
 /// Reassembles `msg_send_ubjson` requests from the watch, mirroring

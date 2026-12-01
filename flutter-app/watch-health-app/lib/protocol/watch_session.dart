@@ -344,6 +344,19 @@ class WatchSession {
         '${h.substring(16, 20)}-${h.substring(20)}';
   }
 
+  /// Asks the watch for its battery level, like the stock `getBattery`
+  /// (intent 20300 to `launcher`, answered with the same taskId).
+  Future<BatteryInfo?> getBattery() async {
+    final m = await requestAppMessage(
+      appLauncher,
+      intentBattery,
+      {},
+      timeout: const Duration(seconds: 8),
+    );
+    final pct = m?.batteryPercent;
+    return pct == null ? null : BatteryInfo(pct, m!.chargeState);
+  }
+
   /// Starts or stops live heart rate. While enabled the watch sends
   /// `REQUEST_HEART` (30501) messages on [messages].
   Future<bool> setRealtimeHeart(bool enable) =>

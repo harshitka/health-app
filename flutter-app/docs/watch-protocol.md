@@ -154,7 +154,7 @@ Golden (enable live HR, timestamp 1700000000123, pkt 0 / frame 1): see
 | 30501 REQUEST_HEART | watch → phone | `{"heart":bpm,"timestamp":unix.s}` | Verified, about 1/s. Has arrived from `launcher` and `com.realthread.Pressure` |
 | 30502 REQUEST_HEART_RRI | watch → phone | ? | not seen |
 | 30204 PRESSURE_REPORTING | watch → phone | `{"score","grade"}` | Honor shows grade+1. Not seen yet |
-| 20300 BATTERY | watch → phone | `{"battery","chargeState"}` | not seen yet |
+| 20300 BATTERY | phone → `launcher` (with result); reply and pushes watch → phone | request `{}`; reply `{"battery","chargeState"}` | Verified (stock `getBattery`). chargeState is inferred as 0 not charging, 1 charging, 2 full |
 | 30300 ACTIVATE_DATA_REQUEST | phone → `com.realthread.ActiveRecord` (with result) | `{}` | Verified, the watch replies with the same intent |
 | 21300 / 21301 / 21200 | watch → phone | `""`/`{}` | phone config / permission / music status. Sent after link-up |
 

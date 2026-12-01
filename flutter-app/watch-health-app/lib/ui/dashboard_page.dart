@@ -4,6 +4,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../health/health_monitor.dart';
 import 'log_page.dart';
+import 'widgets/battery_indicator.dart';
 import 'widgets/metric_card.dart';
 import 'widgets/sleep_card.dart';
 
@@ -114,6 +115,10 @@ class _DashboardPageState extends State<DashboardPage> {
                   ),
                   const SizedBox(width: 6),
                   Expanded(child: Text(m.status)),
+                  if (connected && m.battery != null) ...[
+                    BatteryIndicator(battery: m.battery!, at: m.batteryAt),
+                    const SizedBox(width: 4),
+                  ],
                   if (connected)
                     TextButton.icon(
                       onPressed: m.syncing ? null : m.syncNow,
