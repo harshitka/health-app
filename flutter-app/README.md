@@ -5,6 +5,10 @@ An Android health app, built with Flutter, that syncs data from an
 Honor Health app. It shows live heart rate, plus SpO2, stress and steps synced
 from the watch every minute.
 
+## Screenshot
+
+<img src="docs/sample-images/draft-1.png" alt="Watch Health dashboard" width="300">
+
 ## Repository structure
 
 Everything lives under `flutter-app/`:
@@ -14,6 +18,7 @@ flutter-app/
   README.md           this file
   docs/               project documentation
     watch-protocol.md     Bluetooth protocol spec for the watch
+    sample-images/        app screenshots
   ai/                 files for AI coding agents
     AGENTS.md             handoff context: status, safety rules, how to continue
   watch-health-app/   the Android app (all code and tests)
