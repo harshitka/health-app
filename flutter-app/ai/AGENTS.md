@@ -110,6 +110,7 @@ Build quirks already handled (don't undo them):
 | Auto-connect on launch, 3 attempts, then a red error + Retry | works |
 | Reconnect after a dropped link (same 3-attempt limit; not after Disconnect) | works |
 | Sync on connect and every 5 min | works (timer checked at 90 s: syncs exactly 90 s apart) |
+| Pull down on the dashboard runs a sync (progress in the Sync button's spinner) | works |
 | Live heart-rate switch (saved; off stops the stream and the 30 s re-enable check) | works, survives restart |
 | Data kept across app restarts (SQLite, 90 days) | works: data shows within 1 s of launch |
 | Battery on request (20300 to `launcher`, with result) | works, read 56 %; charge-state meaning inferred (0 not charging, 1 charging, 2 full) |
