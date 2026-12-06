@@ -23,6 +23,7 @@ class MetricCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final last = metric.latest;
     final value = metric.displayValue;
+    final level = value == null ? null : metric.levelOf?.call(value);
     final today = metric.today.map((s) => s.value).toList();
     final sub = [
       if (last != null && !metric.sumToday) 'at ${_hm(last.time)}',
@@ -53,7 +54,10 @@ class MetricCard extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    value == null ? '--' : '$value ${metric.unit}'.trim(),
+                    value == null
+                        ? '--'
+                        : '$value ${metric.unit}'.trim() +
+                              (level == null ? '' : ' · $level'),
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   Text(

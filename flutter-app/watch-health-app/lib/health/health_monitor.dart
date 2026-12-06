@@ -10,6 +10,7 @@ import '../protocol/tsdb.dart';
 import '../protocol/watch_session.dart';
 import 'health_store.dart';
 import 'metric.dart';
+import 'metric_levels.dart';
 import 'sleep_score.dart';
 
 export 'metric.dart';
@@ -38,14 +39,20 @@ class HealthMonitor extends ChangeNotifier {
   late final FlutterBluetoothClassic _bt = FlutterBluetoothClassic();
 
   // Live heart rate arrives about once per second; keep one value per 15 s.
-  final heartRate = Metric(
+  late final heartRate = Metric(
     'Heart rate',
     'bpm',
     table: TsdbTable.heartRate,
     bucketSeconds: 15,
+    levelOf: (bpm) => heartRateZoneLabel(userAge, bpm),
   );
-  final spo2 = Metric('SpO2', '%', table: TsdbTable.spo2);
-  final stress = Metric('Stress', '', table: TsdbTable.stress);
+  final spo2 = Metric('SpO2', '%', table: TsdbTable.spo2, levelOf: spo2Level);
+  final stress = Metric(
+    'Stress',
+    '',
+    table: TsdbTable.stress,
+    levelOf: stressLabel,
+  );
   // This firmware has no activity_step table; steps live in activity_motion
   // as per-minute arrays, which the stock app sums.
   final steps = Metric(
@@ -99,6 +106,18 @@ class HealthMonitor extends ChangeNotifier {
   static const _kLastDevice = 'last_device';
   static const _kBattery = 'battery';
   static const _kLiveHr = 'live_hr_enabled';
+  static const _kAge = 'user_age';
+
+  /// User age (years) for heart-rate zones. Null until the user sets it.
+  int? userAge;
+
+  /// Saves the age (5..120) and refreshes the zone label.
+  Future<void> setUserAge(int? age) async {
+    if (age != null && (age < 5 || age > 120)) return;
+    userAge = age;
+    notifyListeners();
+    unawaited(_store.setValue(_kAge, age?.toString() ?? '').catchError((_) {}));
+  }
 
   /// User setting: keep live heart rate streaming while connected. Saved.
   bool liveHrEnabled = true;
@@ -120,6 +139,7 @@ class HealthMonitor extends ChangeNotifier {
       await _loadSleep();
       lastDevice = await _store.getValue(_kLastDevice);
       liveHrEnabled = await _store.getValue(_kLiveHr) != 'false';
+      userAge = int.tryParse(await _store.getValue(_kAge) ?? '');
       final b = await _store.getValue(_kBattery);
       if (b != null) {
         final j = jsonDecode(b) as Map<String, Object?>;

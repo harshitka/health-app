@@ -19,6 +19,7 @@ flutter-app/
   docs/               project documentation
     watch-protocol.md     Bluetooth protocol spec for the watch
     huawei-sleep-score.md Sleep score algorithm and how it was verified
+    huawei-metrics-logic.md HR, SpO2, stress, steps, exercise logic from Huawei Health
     sample-images/        app screenshots
   ai/                 files for AI coding agents
     AGENTS.md             handoff context: status, safety rules, how to continue

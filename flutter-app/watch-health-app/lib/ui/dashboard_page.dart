@@ -216,7 +216,20 @@ class _DashboardPageState extends State<DashboardPage>
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const SizedBox(width: 8),
+                                IconButton(
+                                  tooltip: m.userAge == null
+                                      ? 'Set age for heart-rate zones'
+                                      : 'Age ${m.userAge} (tap to change)',
+                                  visualDensity: VisualDensity.compact,
+                                  iconSize: 18,
+                                  icon: Icon(
+                                    Icons.person_outline,
+                                    color: m.userAge == null
+                                        ? Colors.orange
+                                        : null,
+                                  ),
+                                  onPressed: () => _askAge(context, m),
+                                ),
                                 Text(
                                   'Live',
                                   style: Theme.of(context).textTheme.labelSmall,
@@ -246,5 +259,37 @@ class _DashboardPageState extends State<DashboardPage>
         );
       },
     );
+  }
+
+  Future<void> _askAge(BuildContext context, HealthMonitor m) async {
+    final c = TextEditingController(text: m.userAge?.toString() ?? '');
+    final result = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Your age'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            helperText: 'Used for heart-rate zones (max = 220 - age)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              final v = int.tryParse(c.text.trim());
+              Navigator.pop(ctx, v != null && v >= 5 && v <= 120 ? v : null);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (result != null) await m.setUserAge(result);
   }
 }

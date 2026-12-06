@@ -16,6 +16,7 @@ class Metric {
     this.sumToday = false,
     this.bucketSeconds = 1,
     this.maxSamples = 10000,
+    this.levelOf,
   });
 
   /// Stable id used for storage.
@@ -31,6 +32,9 @@ class Metric {
 
   /// Show today's total (e.g. steps) instead of the latest sample.
   final bool sumToday;
+
+  /// Optional text band for a value (e.g. 'Normal'), shown on the card.
+  final String? Function(int value)? levelOf;
   final List<Sample> samples = [];
   String? error;
 
