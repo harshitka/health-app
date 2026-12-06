@@ -497,6 +497,38 @@ class HealthMonitor extends ChangeNotifier {
     }
   }
 
+  /// Saved samples of [m] from the last [days] days (this day included).
+  /// Falls back to the in-memory samples if storage is not open.
+  Future<List<Sample>> history(Metric m, int days) async {
+    final now = DateTime.now();
+    final since = DateTime(now.year, now.month, now.day - (days - 1));
+    try {
+      return await _store.loadSamples(m.id, since);
+    } catch (_) {
+      return m.samples.where((x) => !x.time.isBefore(since)).toList();
+    }
+  }
+
+  /// Saved night sleeps (naps left out) from the last [days] days, with
+  /// scores, oldest first.
+  Future<List<(SleepRecord, SleepScore?)>> sleepHistory(int days) async {
+    try {
+      final raw = await _store.loadSleep(
+        DateTime.now().subtract(Duration(days: days)),
+      );
+      final recs =
+          [for (final r in raw) ?SleepRecord.parse(r)]
+              .where((r) => !r.isNap)
+              .toList()
+            ..sort((a, b) => a.start.compareTo(b.start));
+      return [for (final r in recs) (r, scoreSleepRecord(r))];
+    } catch (_) {
+      return [
+        for (final r in sleep.where((r) => !r.isNap)) (r, scoreSleepRecord(r)),
+      ];
+    }
+  }
+
   /// The most recent night's sleep, if any.
   SleepRecord? get lastNight => sleep.where((r) => !r.isNap).lastOrNull;
 

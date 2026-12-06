@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'ui/dashboard_page.dart';
+import 'ui/theme.dart';
 
 class WatchHealthApp extends StatelessWidget {
   const WatchHealthApp({super.key});
@@ -8,7 +9,7 @@ class WatchHealthApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Watch Health',
-    theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+    theme: buildTheme(),
     home: const DashboardPage(),
   );
 }

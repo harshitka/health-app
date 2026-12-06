@@ -8,6 +8,7 @@ Honor Health app. It shows live heart rate, plus SpO2, stress, steps, battery an
 ## Screenshot
 
 <img src="docs/sample-images/draft-1.png" alt="Watch Health dashboard" width="300">
+<img src="docs/sample-images/draft-2.png" alt="Watch Health neon dashboard" width="300">
 
 ## Repository structure
 
