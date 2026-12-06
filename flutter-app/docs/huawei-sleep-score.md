@@ -1,7 +1,7 @@
 # Sleep score (Huawei Health method)
 
 The app's sleep score is Huawei Health's score for **tracked** sleep, ported to
-Dart in `watch-health-app/lib/health/sleep_score.dart`. It was recovered from
+Dart in `watch-health-app/lib/backend/analytics/sleep_score.dart`. It was recovered from
 `libDetailSleepJni.so` in Huawei Health 17.0.10.330 (`SleepStatistics::
 CalculatedSleepScore` and its five part functions) and checked against that
 code by running it in an emulator (see `tools/sleep-score`).
@@ -30,7 +30,7 @@ Rounding is `trunc(sum + 0.5)`. Each part is a piecewise-linear scale from 20 to
 
 Interpolation is `y0 + ((x - x0) * (y1 - y0)) / (x1 - x0)`. The weighted sum
 uses fused multiply-add (ARM64 `fmadd`), as does the running average of the run
-length, so `lib/health/exact_math.dart` implements an exact fused multiply-add.
+length, so `lib/backend/analytics/exact_math.dart` implements an exact fused multiply-add.
 Plain arithmetic gave a different score in about 0.2% of 3 million random
 combinations of part scores on a quarter-point grid.
 
@@ -60,7 +60,7 @@ Snoring: this watch reports none, so the app uses 0, which scores 100.
   (runs of 3-6 minutes, unknown codes, all-awake). 0 mismatches.
 - Deliberately wrong versions of the port (weight, breakpoint, rounding, no
   fused arithmetic) are caught by the comparison.
-- The Dart tests (`test/sleep_score_test.dart`) reproduce 329 whole nights,
+- The Dart tests (`test/backend/analytics/sleep_score_test.dart`) reproduce 329 whole nights,
   288 boundary cases, 9 recorded sessions and 6,000 fused multiply-adds exactly
   from `test/fixtures/sleep_score_golden.json`. Deliberately broken Dart code
   fails them.

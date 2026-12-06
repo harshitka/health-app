@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../health/history.dart';
-import '../../health/metric.dart';
+import 'package:watch_health/backend/analytics/history.dart';
+import 'package:watch_health/backend/models/metric.dart';
 
 /// Tiny animated area line for tiles.
 class Spark extends StatelessWidget {

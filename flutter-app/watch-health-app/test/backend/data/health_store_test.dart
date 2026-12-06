@@ -1,8 +1,8 @@
 import 'package:flutter_bluetooth_classic_serial/flutter_bluetooth_classic.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:watch_health/health/health_monitor.dart';
-import 'package:watch_health/health/health_store.dart';
+import 'package:watch_health/backend/services/health_monitor.dart';
+import 'package:watch_health/backend/data/health_store.dart';
 
 void main() {
   sqfliteFfiInit();

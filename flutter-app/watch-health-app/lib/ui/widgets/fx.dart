@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../theme.dart';
+import 'package:watch_health/ui/theme/theme.dart';
 
 /// Slow drifting colour glows behind the whole app.
 class AuroraBackground extends StatefulWidget {

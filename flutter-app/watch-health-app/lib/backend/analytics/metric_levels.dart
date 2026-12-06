@@ -87,3 +87,29 @@ String? heartRateZoneLabel(int? age, int bpm) {
   final z = HeartRateZones.forAge(age).zoneOf(bpm);
   return z < 0 ? null : _zoneNames[z];
 }
+
+/// One heart-rate zone: its name and the bpm range it covers.
+class HeartRateBand {
+  const HeartRateBand(this.name, this.fromBpm, this.toBpm);
+  final String name;
+  final int fromBpm;
+
+  /// Highest bpm in the zone (the next zone's start minus one); the last
+  /// zone ends at max HR.
+  final int toBpm;
+}
+
+extension HeartRateZoneBands on HeartRateZones {
+  /// The five zones in order, for drawing a zone scale.
+  List<HeartRateBand> get bands {
+    final starts = [fitness, warmUp, fatBurn, aerobic, anaerobic];
+    return [
+      for (var i = 0; i < 5; i++)
+        HeartRateBand(
+          _zoneNames[i],
+          starts[i],
+          i < 4 ? starts[i + 1] - 1 : max,
+        ),
+    ];
+  }
+}

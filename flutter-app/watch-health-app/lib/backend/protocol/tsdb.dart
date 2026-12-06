@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'ubjson.dart';
+import 'package:watch_health/backend/protocol/ubjson.dart';
 
 /// Watch time-series tables under `/data/share/system/` (`QcTsdbUtil.DB_*`).
 class TsdbTable {

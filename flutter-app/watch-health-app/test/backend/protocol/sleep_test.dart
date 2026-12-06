@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watch_health/protocol/tsdb.dart';
+import 'package:watch_health/backend/protocol/tsdb.dart';
 
 // Night sleep as read from the real watch (activity_sleep, decoded UBJSON).
 final realNight = <String, Object?>{

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../health/health_monitor.dart';
-import '../health/history.dart';
-import 'metric_style.dart';
-import 'theme.dart';
-import 'widgets/charts.dart';
-import 'widgets/fx.dart';
+import 'package:watch_health/backend/services/health_monitor.dart';
+import 'package:watch_health/backend/analytics/series.dart';
+import 'package:watch_health/ui/theme/metric_style.dart';
+import 'package:watch_health/ui/theme/theme.dart';
+import 'package:watch_health/ui/widgets/charts.dart';
+import 'package:watch_health/ui/widgets/fx.dart';
 
 /// History and statistics for one metric.
 class MetricDetailPage extends StatefulWidget {
@@ -22,16 +22,14 @@ class MetricDetailPage extends StatefulWidget {
 }
 
 class _MetricDetailPageState extends State<MetricDetailPage> {
-  static const _ranges = [('Today', 1), ('7 days', 7), ('30 days', 30)];
+  static const _labels = ['Today', '7 days', '30 days'];
   int _range = 0;
-  late Future<List<Sample>> _data = _load();
+  late Future<MetricSeries> _data = _load();
 
   bool get _isSteps => widget.metric.sumToday;
 
-  Future<List<Sample>> _load() {
-    final days = _ranges[_range].$2;
-    return widget.monitor.history(widget.metric, days);
-  }
+  Future<MetricSeries> _load() =>
+      widget.monitor.loadSeries(widget.metric, HistoryRange.values[_range]);
 
   static String _two(int n) => n.toString().padLeft(2, '0');
   static const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -125,8 +123,8 @@ class _MetricDetailPageState extends State<MetricDetailPage> {
                         selectedForegroundColor: Colors.white,
                       ),
                       segments: [
-                        for (var i = 0; i < _ranges.length; i++)
-                          ButtonSegment(value: i, label: Text(_ranges[i].$1)),
+                        for (var i = 0; i < _labels.length; i++)
+                          ButtonSegment(value: i, label: Text(_labels[i])),
                       ],
                       selected: {_range},
                       onSelectionChanged: (s) => setState(() {
@@ -136,14 +134,11 @@ class _MetricDetailPageState extends State<MetricDetailPage> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  FutureBuilder<List<Sample>>(
+                  FutureBuilder<MetricSeries>(
                     future: _data,
                     builder: (context, snap) {
-                      // Today uses the live in-memory data; it is newer.
-                      final data = _range == 0
-                          ? metric.today.toList()
-                          : (snap.data ?? const <Sample>[]);
-                      if (_range != 0 && !snap.hasData) {
+                      final series = snap.data;
+                      if (series == null) {
                         return const Padding(
                           padding: EdgeInsets.all(48),
                           child: Center(child: CircularProgressIndicator()),
@@ -153,7 +148,7 @@ class _MetricDetailPageState extends State<MetricDetailPage> {
                         duration: const Duration(milliseconds: 350),
                         child: KeyedSubtree(
                           key: ValueKey(_range),
-                          child: _body(context, style, data),
+                          child: _body(context, style, series),
                         ),
                       );
                     },
@@ -172,42 +167,26 @@ class _MetricDetailPageState extends State<MetricDetailPage> {
     );
   }
 
-  Widget _body(BuildContext context, MetricStyle style, List<Sample> data) {
-    final days = dailyPoints(data);
-    final st = statsOf(data);
+  Widget _body(BuildContext context, MetricStyle style, MetricSeries series) {
+    final days = series.daily;
+    final st = series.stats;
     final c = style.color;
+    final multiDay = series.range != HistoryRange.today;
 
-    Widget chart;
-    if (_isSteps && _range > 0) {
-      chart = DayBars(
-        days: days,
-        value: (d) => d.sum.toDouble(),
-        color: c,
-        goal: style.goal,
-      );
-    } else if (_isSteps) {
-      var run = 0;
-      chart = ScrubChart(
-        samples: [for (final s in data) Sample(s.time, run += s.value)],
-        color: c,
-      );
-    } else {
-      chart = ScrubChart(samples: downsample(data, 160), color: c);
-    }
+    final Widget chart = (_isSteps && multiDay)
+        ? DayBars(
+            days: days,
+            value: (d) => d.sum.toDouble(),
+            color: c,
+            goal: style.goal,
+          )
+        : ScrubChart(samples: series.points, color: c);
 
     final stats = <(String, String)>[
       if (_isSteps) ...[
-        ('Total', '${data.fold<int>(0, (a, s) => a + s.value)}'),
-        if (days.isNotEmpty)
-          (
-            'Daily avg',
-            '${(days.fold<int>(0, (a, d) => a + d.sum) / days.length).round()}',
-          ),
-        if (days.isNotEmpty)
-          (
-            'Best day',
-            '${days.map((d) => d.sum).reduce((a, b) => a > b ? a : b)}',
-          ),
+        ('Total', '${series.total}'),
+        if (days.isNotEmpty) ('Daily avg', '${series.dailyAverage.round()}'),
+        if (days.isNotEmpty) ('Best day', '${series.bestDay}'),
       ] else if (st != null) ...[
         ('Min', '${st.min}'),
         ('Average', st.avg.round().toString()),
@@ -255,7 +234,7 @@ class _MetricDetailPageState extends State<MetricDetailPage> {
               ],
             ],
           ),
-        if (_range > 0 && days.isNotEmpty) ...[
+        if (multiDay && days.isNotEmpty) ...[
           const SizedBox(height: 18),
           Align(
             alignment: Alignment.centerLeft,

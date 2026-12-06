@@ -92,7 +92,7 @@ Negative results are clamped to 0.
 
 ## What this means for our app
 
-- Implemented in the app (`lib/health/metric_levels.dart`, tests in `test/metric_levels_test.dart`): SpO2 and stress bands shown on the cards; HR zone label on the heart-rate card (age set via the person icon, saved in kv `user_age`); stress change and manual calorie formulas are tested functions with no UI.
+- Implemented in the app (`lib/backend/analytics/metric_levels.dart`, tests in `test/backend/analytics/metric_levels_test.dart`): SpO2 and stress bands shown on the cards; HR zone label on the heart-rate card (age set via the person icon, saved in kv `user_age`); stress change and manual calorie formulas are tested functions with no UI.
 - Directly usable: HR zones (section 1), SpO2 bands (2), stress bands and change level (3),
   goal defaults (4), manual calorie formulas (5). These are small and can be ported with
   unit tests.

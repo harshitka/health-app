@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watch_health/health/health_monitor.dart';
+import 'package:watch_health/backend/services/health_monitor.dart';
 
 void main() {
   test('steps metric sums today and ignores other days', () {

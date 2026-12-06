@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-import 'metric.dart';
+import 'package:watch_health/backend/models/metric.dart';
 
 /// Local SQLite storage for synced and live readings, sleep sessions and a
 /// few app settings, so data survives app restarts.

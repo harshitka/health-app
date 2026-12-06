@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'ubjson.dart';
+import 'package:watch_health/backend/protocol/ubjson.dart';
 
 /// Watch app ids (`MsgAppIdEnum` in the stock app).
 const String appLauncher = 'launcher';

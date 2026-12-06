@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../protocol/app_messages.dart';
+import 'package:watch_health/backend/protocol/app_messages.dart';
 
 /// Compact watch battery level for the status bar, e.g. "🔋 56%".
 class BatteryIndicator extends StatelessWidget {

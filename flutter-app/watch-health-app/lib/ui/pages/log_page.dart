@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../health/health_monitor.dart';
+import 'package:watch_health/backend/services/health_monitor.dart';
 
 class LogPage extends StatelessWidget {
   const LogPage({super.key, required this.monitor});

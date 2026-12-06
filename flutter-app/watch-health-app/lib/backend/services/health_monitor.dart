@@ -4,16 +4,17 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bluetooth_classic_serial/flutter_bluetooth_classic.dart';
 
-import '../bluetooth/bt_link.dart';
-import '../protocol/app_messages.dart';
-import '../protocol/tsdb.dart';
-import '../protocol/watch_session.dart';
-import 'health_store.dart';
-import 'metric.dart';
-import 'metric_levels.dart';
-import 'sleep_score.dart';
+import 'package:watch_health/backend/bluetooth/bt_link.dart';
+import 'package:watch_health/backend/protocol/app_messages.dart';
+import 'package:watch_health/backend/protocol/tsdb.dart';
+import 'package:watch_health/backend/protocol/watch_session.dart';
+import 'package:watch_health/backend/data/health_store.dart';
+import 'package:watch_health/backend/models/metric.dart';
+import 'package:watch_health/backend/analytics/metric_levels.dart';
+import 'package:watch_health/backend/analytics/series.dart';
+import 'package:watch_health/backend/analytics/sleep_score.dart';
 
-export 'metric.dart';
+export 'package:watch_health/backend/models/metric.dart';
 
 enum LinkState { disconnected, connecting, connected }
 
@@ -507,6 +508,15 @@ class HealthMonitor extends ChangeNotifier {
     } catch (_) {
       return m.samples.where((x) => !x.time.isBefore(since)).toList();
     }
+  }
+
+  /// Chart-ready history of [m] for [range]. "Today" uses the live in-memory
+  /// samples, which are newer than storage.
+  Future<MetricSeries> loadSeries(Metric m, HistoryRange range) async {
+    final data = range == HistoryRange.today
+        ? m.today.toList()
+        : await history(m, range.days);
+    return MetricSeries.from(data, range, cumulative: m.sumToday);
   }
 
   /// Saved night sleeps (naps left out) from the last [days] days, with

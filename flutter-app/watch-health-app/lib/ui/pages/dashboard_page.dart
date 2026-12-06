@@ -4,16 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bluetooth_classic_serial/flutter_bluetooth_classic.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../health/health_monitor.dart';
-import 'log_page.dart';
-import 'metric_detail_page.dart';
-import 'metric_style.dart';
-import 'sleep_detail_page.dart';
-import 'theme.dart';
-import 'widgets/battery_indicator.dart';
-import 'widgets/charts.dart';
-import 'widgets/fx.dart';
-import 'widgets/pulse_orb.dart';
+import 'package:watch_health/backend/services/health_monitor.dart';
+import 'package:watch_health/ui/pages/log_page.dart';
+import 'package:watch_health/ui/pages/metric_detail_page.dart';
+import 'package:watch_health/ui/theme/metric_style.dart';
+import 'package:watch_health/ui/pages/sleep_detail_page.dart';
+import 'package:watch_health/ui/theme/theme.dart';
+import 'package:watch_health/ui/widgets/battery_indicator.dart';
+import 'package:watch_health/ui/widgets/charts.dart';
+import 'package:watch_health/ui/widgets/fx.dart';
+import 'package:watch_health/ui/widgets/pulse_orb.dart';
+import 'package:watch_health/ui/widgets/stage_timeline.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});

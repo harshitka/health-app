@@ -1,4 +1,4 @@
-import 'metric.dart';
+import 'package:watch_health/backend/models/metric.dart';
 
 /// Min, average, max and count of a list of samples.
 class Stats {

@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'app_messages.dart';
-import 'byte_link.dart';
-import 'tsdb.dart';
-import 'd2d.dart';
-import 'mcf_frame.dart';
-import 'urpc.dart';
+import 'package:watch_health/backend/protocol/app_messages.dart';
+import 'package:watch_health/backend/protocol/byte_link.dart';
+import 'package:watch_health/backend/protocol/tsdb.dart';
+import 'package:watch_health/backend/protocol/d2d.dart';
+import 'package:watch_health/backend/protocol/mcf_frame.dart';
+import 'package:watch_health/backend/protocol/urpc.dart';
 
 /// Device ids on the link: this app is 0, the watch ("daemon") is 1.
 const int phoneId = 0;

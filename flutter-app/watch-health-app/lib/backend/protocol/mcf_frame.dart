@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'crc16.dart';
+import 'package:watch_health/backend/protocol/crc16.dart';
 
 const int mcfHead = 0xFC;
 const int mcfEnd = 0xCF;

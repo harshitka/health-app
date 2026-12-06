@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'app.dart';
+import 'package:watch_health/ui/app.dart';
 
 void main() => runApp(const WatchHealthApp());

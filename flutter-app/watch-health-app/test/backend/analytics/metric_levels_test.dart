@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watch_health/health/metric_levels.dart';
+import 'package:watch_health/backend/analytics/metric_levels.dart';
 
 void main() {
   zoneLabelTests();

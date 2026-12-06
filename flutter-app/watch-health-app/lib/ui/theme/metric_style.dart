@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../health/health_monitor.dart';
-import 'theme.dart';
+import 'package:watch_health/backend/services/health_monitor.dart';
+import 'package:watch_health/ui/theme/theme.dart';
 
 /// Look and wording of one metric across the dashboard and its detail page.
 class MetricStyle {

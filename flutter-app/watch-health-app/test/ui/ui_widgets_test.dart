@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watch_health/health/history.dart';
-import 'package:watch_health/health/metric.dart';
-import 'package:watch_health/ui/theme.dart';
+import 'package:watch_health/backend/analytics/history.dart';
+import 'package:watch_health/backend/models/metric.dart';
+import 'package:watch_health/ui/theme/theme.dart';
 import 'package:watch_health/ui/widgets/charts.dart';
 import 'package:watch_health/ui/widgets/fx.dart';
 import 'package:watch_health/ui/widgets/pulse_orb.dart';

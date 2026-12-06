@@ -1,5 +1,5 @@
-import '../protocol/tsdb.dart';
-import 'exact_math.dart';
+import 'package:watch_health/backend/protocol/tsdb.dart';
+import 'package:watch_health/backend/analytics/exact_math.dart';
 
 /// Sleep score for tracked sleep, ported from Huawei Health's native code
 /// (`SleepStatistics::CalculatedSleepScore` and the five part scores in

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'ui/dashboard_page.dart';
-import 'ui/theme.dart';
+import 'package:watch_health/ui/pages/dashboard_page.dart';
+import 'package:watch_health/ui/theme/theme.dart';
 
 class WatchHealthApp extends StatelessWidget {
   const WatchHealthApp({super.key});

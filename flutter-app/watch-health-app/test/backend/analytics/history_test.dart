@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watch_health/health/history.dart';
-import 'package:watch_health/health/metric.dart';
+import 'package:watch_health/backend/analytics/history.dart';
+import 'package:watch_health/backend/models/metric.dart';
 
 Sample s(int day, int hour, int v) => Sample(DateTime(2025, 5, day, hour), v);
 

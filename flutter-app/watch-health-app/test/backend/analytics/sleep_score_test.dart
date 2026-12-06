@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watch_health/health/exact_math.dart';
-import 'package:watch_health/health/sleep_score.dart';
-import 'package:watch_health/protocol/tsdb.dart';
+import 'package:watch_health/backend/analytics/exact_math.dart';
+import 'package:watch_health/backend/analytics/sleep_score.dart';
+import 'package:watch_health/backend/protocol/tsdb.dart';
 
 // The fixture holds expected values produced by running Huawei Health's own
 // native sleep-score code (see tools/sleep-score). Dart must reproduce them

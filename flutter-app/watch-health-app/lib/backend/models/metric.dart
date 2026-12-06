@@ -1,4 +1,4 @@
-import '../protocol/tsdb.dart';
+import 'package:watch_health/backend/protocol/tsdb.dart';
 
 class Sample {
   Sample(this.time, this.value);

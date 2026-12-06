@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watch_health/protocol/byte_link.dart';
-import 'package:watch_health/protocol/crc16.dart';
-import 'package:watch_health/protocol/d2d.dart';
-import 'package:watch_health/protocol/mcf_frame.dart';
-import 'package:watch_health/protocol/urpc.dart';
-import 'package:watch_health/protocol/watch_session.dart';
+import 'package:watch_health/backend/protocol/byte_link.dart';
+import 'package:watch_health/backend/protocol/crc16.dart';
+import 'package:watch_health/backend/protocol/d2d.dart';
+import 'package:watch_health/backend/protocol/mcf_frame.dart';
+import 'package:watch_health/backend/protocol/urpc.dart';
+import 'package:watch_health/backend/protocol/watch_session.dart';
 
 List<int> hex(String s) => [
   for (var i = 0; i < s.length; i += 2)
