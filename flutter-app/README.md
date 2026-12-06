@@ -2,8 +2,8 @@
 
 An Android health app, built with Flutter, that syncs data from an
 **HONOR CHOICE Haylou Watch (BOT-WB01)** over Bluetooth, without the official
-Honor Health app. It shows live heart rate, plus SpO2, stress and steps synced
-from the watch every minute.
+Honor Health app. It shows live heart rate, plus SpO2, stress, steps, battery and sleep
+(with a sleep score) synced from the watch.
 
 ## Screenshot
 
@@ -18,9 +18,11 @@ flutter-app/
   README.md           this file
   docs/               project documentation
     watch-protocol.md     Bluetooth protocol spec for the watch
+    huawei-sleep-score.md Sleep score algorithm and how it was verified
     sample-images/        app screenshots
   ai/                 files for AI coding agents
     AGENTS.md             handoff context: status, safety rules, how to continue
+  tools/sleep-score/  scripts that check the sleep score against Huawei's code
   watch-health-app/   the Android app (all code and tests)
 ```
 

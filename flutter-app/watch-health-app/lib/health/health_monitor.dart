@@ -10,6 +10,7 @@ import '../protocol/tsdb.dart';
 import '../protocol/watch_session.dart';
 import 'health_store.dart';
 import 'metric.dart';
+import 'sleep_score.dart';
 
 export 'metric.dart';
 
@@ -478,6 +479,18 @@ class HealthMonitor extends ChangeNotifier {
 
   /// The most recent night's sleep, if any.
   SleepRecord? get lastNight => sleep.where((r) => !r.isNap).lastOrNull;
+
+  final Map<String, SleepScore?> _scoreCache = {};
+
+  /// Sleep score for [lastNight] (Huawei's method), or null.
+  SleepScore? get lastNightScore {
+    final n = lastNight;
+    if (n == null) return null;
+    final key =
+        '${n.start.millisecondsSinceEpoch}-${n.end.millisecondsSinceEpoch}'
+        '-${n.segments.length}';
+    return _scoreCache.putIfAbsent(key, () => scoreSleepRecord(n));
+  }
 
   /// Naps that ended after the last night's sleep, or in the last 24 h.
   List<SleepRecord> get recentNaps {

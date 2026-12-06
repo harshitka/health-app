@@ -235,6 +235,7 @@ class _DashboardPageState extends State<DashboardPage>
                   ),
                 SleepCard(
                   night: m.lastNight,
+                  score: m.lastNightScore,
                   naps: m.recentNaps,
                   synced: m.sleepSynced,
                   error: m.sleepError,
