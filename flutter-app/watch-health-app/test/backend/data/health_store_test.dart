@@ -5,6 +5,8 @@ import 'package:watch_health/backend/services/health_monitor.dart';
 import 'package:watch_health/backend/data/health_store.dart';
 
 void main() {
+  workoutPartTests();
+  workoutStoreTests();
   sqfliteFfiInit();
 
   Future<HealthStore> openStore([String path = inMemoryDatabasePath]) async {
@@ -109,5 +111,86 @@ void main() {
     expect(HealthMonitor.pickWatchFrom([a, w1, w2], 'W2'), w2);
     expect(HealthMonitor.pickWatchFrom([a, w1, w2], 'gone'), w1);
     expect(HealthMonitor.pickWatchFrom([a], null), isNull);
+  });
+}
+
+void workoutStoreTests() {
+  sqfliteFfiInit();
+
+  test('workouts are saved, replaced by start time, and reloaded', () async {
+    final s = HealthStore(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    await s.open();
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    await s.putWorkout(now - 3600, now - 1800, {'workoutType': 1});
+    await s.putWorkout(now - 3600, now - 1800, {'workoutType': 2});
+    final got = await s.loadWorkouts(
+      DateTime.now().subtract(const Duration(days: 1)),
+    );
+    expect(got, [
+      {'workoutType': 2},
+    ]);
+    await s.close();
+  });
+
+  test('a version 1 database gains the workouts table', () async {
+    final dir = await databaseFactoryFfi.getDatabasesPath();
+    final path =
+        '$dir/health_store_v1_${DateTime.now().microsecondsSinceEpoch}.db';
+    final old = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE samples (metric TEXT NOT NULL, ts INTEGER NOT NULL, '
+            'value INTEGER NOT NULL, PRIMARY KEY (metric, ts))',
+          );
+          await db.execute(
+            'CREATE TABLE sleep (start INTEGER PRIMARY KEY, '
+            'end_ts INTEGER NOT NULL, json TEXT NOT NULL)',
+          );
+          await db.execute(
+            'CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+          );
+        },
+      ),
+    );
+    await old.close();
+    final s = HealthStore(factory: databaseFactoryFfi, path: path);
+    await s.open();
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    await s.putWorkout(now - 10, now, {'a': 1});
+    expect(
+      await s.loadWorkouts(DateTime.now().subtract(const Duration(hours: 1))),
+      hasLength(1),
+    );
+    await s.close();
+    await databaseFactoryFfi.deleteDatabase(path);
+  });
+}
+
+void workoutPartTests() {
+  sqfliteFfiInit();
+  test('workout parts are stored per workout and part', () async {
+    final s = HealthStore(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    await s.open();
+    final t = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 100;
+    expect(await s.loadWorkoutPart(t, 'pace'), isNull);
+    await s.putWorkoutPart(t, 'pace', [
+      {'index': 1},
+    ]);
+    await s.putWorkoutPart(t, 'done', const []);
+    expect(await s.loadWorkoutPart(t, 'pace'), [
+      {'index': 1},
+    ]);
+    expect(await s.loadWorkoutPart(t, 'done'), isEmpty);
+    expect(await s.loadWorkoutPart(t + 1, 'pace'), isNull);
+    await s.close();
   });
 }

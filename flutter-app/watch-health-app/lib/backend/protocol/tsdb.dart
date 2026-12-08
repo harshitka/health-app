@@ -16,6 +16,15 @@ class TsdbTable {
   static const motion = 'activity_motion';
   static const status = 'activity_status';
 
+  // Workout tables (`QcTsdbUtil.DB_SPORTS_*` in the stock app). Only
+  // [sportsRecord] is read so far.
+  static const sportsRecord = 'sports_record';
+  static const sportsSpo2 = 'sports_spo2';
+  static const sportsPace = 'sports_pace';
+  static const sportsGraph = 'sports_graph';
+  static const sportsSectionRun = 'sports_section_run';
+  static const sportsSectionSwim = 'sports_section_swim';
+
   static String path(String table) => '/data/share/system/$table';
 }
 

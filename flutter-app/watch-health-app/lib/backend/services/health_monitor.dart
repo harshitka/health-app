@@ -8,6 +8,7 @@ import 'package:watch_health/backend/bluetooth/bt_link.dart';
 import 'package:watch_health/backend/protocol/app_messages.dart';
 import 'package:watch_health/backend/protocol/tsdb.dart';
 import 'package:watch_health/backend/protocol/watch_session.dart';
+import 'package:watch_health/backend/protocol/workout.dart';
 import 'package:watch_health/backend/data/health_store.dart';
 import 'package:watch_health/backend/models/metric.dart';
 import 'package:watch_health/backend/analytics/metric_levels.dart';
@@ -75,6 +76,12 @@ class HealthMonitor extends ChangeNotifier {
 
   /// Sleep sessions (night sleep and naps) from the last 36 h, oldest first.
   List<SleepRecord> sleep = [];
+
+  /// Workouts saved on the phone (last 90 days), newest last.
+  List<WorkoutRecord> workouts = [];
+  String? workoutsError;
+  DateTime? workoutsSynced;
+  bool workoutsSyncing = false;
   String? sleepError;
   DateTime? sleepSynced;
 
@@ -138,6 +145,7 @@ class HealthMonitor extends ChangeNotifier {
         m.addAll(await _store.loadSamples(m.id, since));
       }
       await _loadSleep();
+      await _loadWorkouts();
       lastDevice = await _store.getValue(_kLastDevice);
       liveHrEnabled = await _store.getValue(_kLiveHr) != 'false';
       userAge = int.tryParse(await _store.getValue(_kAge) ?? '');
@@ -174,6 +182,120 @@ class HealthMonitor extends ChangeNotifier {
       _store.putSample(m.id, stored);
     } catch (_) {} // storage not open: keep data in memory only
   }
+
+  Future<void> _loadWorkouts() async {
+    final since = DateTime.now().subtract(const Duration(days: 90));
+    workouts = [
+      for (final raw in await _store.loadWorkouts(since))
+        ?WorkoutRecord.parse(raw),
+    ]..sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  /// Reads workouts as part of the normal sync. First the `sports_record`
+  /// summaries (`days` back), then, once per new workout, its per-km splits
+  /// (`sports_section_run`), pace list (`sports_pace`) and graph data
+  /// (`sports_graph`) for the workout's own time window, as the stock app does.
+  /// All are read-only `tsdb_query` calls.
+  Future<void> _syncWorkouts(WatchSession s, int toSec, {int days = 30}) async {
+    workoutsSyncing = true;
+    workoutsError = null;
+    notifyListeners();
+    try {
+      final recs = await s.tsdbQuery(
+        TsdbTable.sportsRecord,
+        fromSec: toSec - days * 86400,
+        toSec: toSec,
+      );
+      final fresh = <WorkoutRecord>[];
+      for (final r in recs) {
+        final w = WorkoutRecord.parse(r.value);
+        if (w == null) continue;
+        fresh.add(w);
+        try {
+          await _store.putWorkout(
+            w.start.millisecondsSinceEpoch ~/ 1000,
+            w.end.millisecondsSinceEpoch ~/ 1000,
+            r.value,
+          );
+        } catch (_) {}
+      }
+      _log('sports_record: ${recs.length} records, ${fresh.length} parsed');
+      for (final w in fresh) {
+        if (_session != s) break;
+        await _syncWorkoutParts(s, w);
+      }
+      try {
+        await _loadWorkouts();
+      } catch (_) {
+        workouts = fresh..sort((a, b) => a.start.compareTo(b.start));
+      }
+      workoutsSynced = DateTime.now();
+    } catch (e) {
+      workoutsError = '$e';
+      _log('sports_record: $e');
+    } finally {
+      workoutsSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  static const _parts = {
+    'section_run': TsdbTable.sportsSectionRun,
+    'pace': TsdbTable.sportsPace,
+    'graph': TsdbTable.sportsGraph,
+  };
+
+  Future<void> _syncWorkoutParts(WatchSession s, WorkoutRecord w) async {
+    final startSec = w.start.millisecondsSinceEpoch ~/ 1000;
+    final endSec = w.end.millisecondsSinceEpoch ~/ 1000;
+    try {
+      if (await _store.loadWorkoutPart(startSec, 'done') != null) return;
+    } catch (_) {
+      return; // storage not open: skip details
+    }
+    var ok = true;
+    for (final e in _parts.entries) {
+      try {
+        final recs = await s.tsdbQuery(
+          e.value,
+          fromSec: startSec,
+          toSec: endSec,
+        );
+        await _store.putWorkoutPart(startSec, e.key, [
+          for (final r in recs) r.value,
+        ]);
+        _log(
+          '${e.value}: ${recs.length} records'
+          '${recs.isEmpty ? '' : ', first ${recs.first.value}'}',
+        );
+      } catch (err) {
+        ok = false;
+        _log('${e.value}: $err');
+      }
+    }
+    // Mark complete only if every part was read, so a failed read is retried.
+    if (ok) await _store.putWorkoutPart(startSec, 'done', const []);
+  }
+
+  Future<List<Object?>> _part(WorkoutRecord w, String part) async {
+    try {
+      return await _store.loadWorkoutPart(
+            w.start.millisecondsSinceEpoch ~/ 1000,
+            part,
+          ) ??
+          const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Per-km splits of [w], from the saved `sports_pace` records.
+  Future<List<WorkoutSplit>> splitsOf(WorkoutRecord w) async =>
+      buildSplits(await _part(w, 'pace'), w.activeSeconds);
+
+  /// Heart-rate, cadence and speed curves of [w], from `sports_graph`.
+  Future<WorkoutGraph?> graphOf(WorkoutRecord w) async =>
+      WorkoutGraph.parse(await _part(w, 'graph'), w.activeSeconds);
 
   Future<void> _loadSleep() async {
     final since = DateTime.now().subtract(const Duration(hours: 36));
@@ -489,6 +611,9 @@ class HealthMonitor extends ChangeNotifier {
         notifyListeners();
       }
       if (_session == s) await _syncSleep(s, to);
+      if (_session == s) {
+        await _syncWorkouts(s, to, days: workoutsSynced == null ? 30 : 3);
+      }
       lastSyncAt = DateTime.now();
       await flush();
       _log('sync done ($reason)');

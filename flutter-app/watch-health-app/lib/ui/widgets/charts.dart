@@ -36,7 +36,9 @@ class ScrubChart extends StatefulWidget {
     required this.samples,
     required this.color,
     this.height = 220,
+    this.valueLabel,
   });
+  final String Function(int value)? valueLabel;
   final List<Sample> samples;
   final Color color;
   final double height;
@@ -51,7 +53,8 @@ class _ScrubChartState extends State<ScrubChart> {
   String _label(Sample s) {
     String two(int n) => n.toString().padLeft(2, '0');
     final t = s.time;
-    return '${s.value}   ${t.day}/${t.month} ${two(t.hour)}:${two(t.minute)}';
+    final v = widget.valueLabel?.call(s.value) ?? '${s.value}';
+    return '$v   ${t.day}/${t.month} ${two(t.hour)}:${two(t.minute)}';
   }
 
   void _pick(Offset p, double w) {

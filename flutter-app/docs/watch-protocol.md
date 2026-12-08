@@ -183,7 +183,34 @@ The reply is UBJSON: `{result, buf_is_full, count, records:[{ts, d}, …], …}`
 | `activity_status` | yes | `{status, duration, startTime}` |
 | `activity_sleep` | yes | sleep session object (see below) |
 | `activity_step`, `activity_calorie`, `activity_distance`, `activity_duration` | **no** (result -1) | |
-| `heartRate_highest`, `heartRate_lowest`, `activity_strength ` (sic, trailing space), `sports_*` | untested | |
+| `heartRate_highest`, `heartRate_lowest`, `activity_strength ` (sic, trailing space) | untested | |
+| `sports_record` | yes (verified with a real outdoor walk) | workout summary map, see below |
+| `sports_pace` | yes, decoded | per-km splits: `{index, pace, distanceTail, unit}` |
+| `sports_graph` | yes, decoded | one `[speed, cadence, heartRate]` per sample |
+| `sports_section_run` | returned 0 records for a walk | stock layout: `index,time,distance,pace,heartRate,cadence,stepLength,maxSpeed,avgSpeed` |
+| `sports_spo2`, `sports_section_swim` | not read | |
+
+Workouts (`QcTsdbUtil.DB_SPORTS_*`): the stock app reads these with the same
+`tsdb_query` command as above. `sports_record` uses `index` 0, `count` -1 over a time range;
+the detail tables use the workout's own `startTime`..`endTime` as the range.
+A real `sports_record` value (outdoor walk, 2025-ish capture):
+`{recordId:10017, workoutType:2, status:1, startTime, endTime, totalTime:5265, sportsTime:5192,
+activeTime:5192, distance:6764, calorie:155, step:3487, avgHeart:83, hrABSMinPeak:67,
+hrABSMaxPeak:131, heartRateZoneTime:[460,180,0,0,0], paceZoneTime:[25,50,20,55,785],
+avgPace:768, maxPace:75, avgStepFrequency:40, maxStepFrequency:134, avgStepLength:194,
+graphId:[0,3,4], detailsCount:[0,7,0,0,1038], ...}`.
+Checked against the stock app's screen for the same walk (6.76 km, 01:26:32, 155 kcal,
+12'48" avg pace, 4.69 km/h, 40 steps/min, 194 cm, 3487 steps, 83 bpm):
+- times are unix seconds; `sportsTime` (5192) is the stock "Workout time", `totalTime` (5265) includes pauses
+- `distance` metres, `calorie` kcal, `avgPace` seconds per km, `avgStepLength` cm, cadence steps/min
+- `maxPace` (75) is not a pace: it equals the largest speed in `sports_graph` (0.1 m/s)
+- `heartRateZoneTime` seconds per zone, order Warm-up, Fat burning, Aerobic, Anaerobic, Extreme; time below Warm-up is not counted, so the sum is less than the duration (stock shows 7 min, 3 min, 0, 0, 0)
+- `paceZoneTime` seconds for Z1 Easy running, Z2 Marathon pace, Z3 Lactate threshold, Z4 Anaerobic, Z5 High intensity (stock: Z5 13 min)
+- `workoutType` names come from `SportTypeUtils` (2 = outdoor walk); see `workoutTypeNames` in `lib/backend/protocol/workout.dart`
+
+`sports_pace`: each record is one km, `pace` is that km's time in seconds (1216 = 20'16", matches the stock split list). The last record has `distanceTail` > 0 and is the partial piece; its time is `sportsTime` minus the full km times (1168 = 19'28", matches "Less than 1 km. Time spent 19'28"").
+`sports_graph`: 1038 records for 5192 s, so one sample about every 5 s from the workout start. Record = `[speed in 0.1 m/s, cadence, heart rate]`. Fastest real-time pace = `10000 / max speed` s/km (75 gives 133 s = 2'13", matches the stock screen); the fastest full km (2'47") comes from the splits.
+Not decoded: the stock route map (GPS points), and the per-pace-zone heart rate and cadence table.
 
 `activity_motion` (from `QcFitnessComponentImpl`): each record covers 8
 minutes starting at `((sT - 60) / 60) * 60`. The per-minute arrays are `sL`

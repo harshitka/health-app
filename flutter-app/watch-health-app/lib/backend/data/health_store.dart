@@ -19,7 +19,7 @@ class HealthStore {
     this.keepFor = const Duration(days: 90),
   }) : _factory = factory ?? databaseFactory;
 
-  static const _version = 1;
+  static const _version = 3;
 
   final DatabaseFactory _factory;
 
@@ -33,6 +33,14 @@ class HealthStore {
   Database? _db;
   final Map<String, (String, int, int)> _pending = {};
   Timer? _flushTimer;
+
+  static const _partsDdl =
+      'CREATE TABLE IF NOT EXISTS workout_parts (start INTEGER NOT NULL, '
+      'part TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (start, part))';
+
+  static const _workoutsDdl =
+      'CREATE TABLE IF NOT EXISTS workouts (start INTEGER PRIMARY KEY, '
+      'end_ts INTEGER NOT NULL, json TEXT NOT NULL)';
 
   Database get _d {
     final d = _db;
@@ -59,12 +67,20 @@ class HealthStore {
           await db.execute(
             'CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
           );
+          await db.execute(_workoutsDdl);
+          await db.execute(_partsDdl);
+        },
+        onUpgrade: (db, from, _) async {
+          if (from < 2) await db.execute(_workoutsDdl);
+          if (from < 3) await db.execute(_partsDdl);
         },
       ),
     );
     final cutoff = _sec(DateTime.now().subtract(keepFor));
     await _d.delete('samples', where: 'ts < ?', whereArgs: [cutoff]);
     await _d.delete('sleep', where: 'end_ts < ?', whereArgs: [cutoff]);
+    await _d.delete('workouts', where: 'end_ts < ?', whereArgs: [cutoff]);
+    await _d.delete('workout_parts', where: 'start < ?', whereArgs: [cutoff]);
   }
 
   Future<void> close() async {
@@ -139,6 +155,53 @@ class HealthStore {
       orderBy: 'start',
     );
     return [for (final r in rows) jsonDecode(r['json'] as String)];
+  }
+
+  // ---- workouts -------------------------------------------------------------
+
+  /// Stores a raw `sports_record` value, keyed by its start time.
+  Future<void> putWorkout(int startSec, int endSec, Object? raw) async {
+    await _d.insert('workouts', {
+      'start': startSec,
+      'end_ts': endSec,
+      'json': jsonEncode(raw),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// Raw workout records that ended at or after [since], oldest first.
+  Future<List<Object?>> loadWorkouts(DateTime since) async {
+    final rows = await _d.query(
+      'workouts',
+      columns: ['json'],
+      where: 'end_ts >= ?',
+      whereArgs: [_sec(since)],
+      orderBy: 'start',
+    );
+    return [for (final r in rows) jsonDecode(r['json'] as String)];
+  }
+
+  /// Stores one detail list of a workout (`part` such as `section_run`),
+  /// keyed by the workout's start time. [values] are the raw `d` values.
+  Future<void> putWorkoutPart(
+    int startSec,
+    String part,
+    List<Object?> values,
+  ) => _d.insert('workout_parts', {
+    'start': startSec,
+    'part': part,
+    'json': jsonEncode(values),
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+  /// The stored raw values of [part], or null if never stored.
+  Future<List<Object?>?> loadWorkoutPart(int startSec, String part) async {
+    final rows = await _d.query(
+      'workout_parts',
+      columns: ['json'],
+      where: 'start = ? AND part = ?',
+      whereArgs: [startSec, part],
+    );
+    if (rows.isEmpty) return null;
+    return (jsonDecode(rows.first['json'] as String) as List).cast<Object?>();
   }
 
   // ---- key/value ------------------------------------------------------------

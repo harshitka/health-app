@@ -9,6 +9,7 @@ import 'package:watch_health/ui/pages/log_page.dart';
 import 'package:watch_health/ui/pages/metric_detail_page.dart';
 import 'package:watch_health/ui/theme/metric_style.dart';
 import 'package:watch_health/ui/pages/sleep_detail_page.dart';
+import 'package:watch_health/ui/pages/workouts_page.dart';
 import 'package:watch_health/ui/theme/theme.dart';
 import 'package:watch_health/ui/widgets/battery_indicator.dart';
 import 'package:watch_health/ui/widgets/charts.dart';
@@ -154,6 +155,11 @@ class _DashboardPageState extends State<DashboardPage>
                     FadeSlideIn(
                       delay: const Duration(milliseconds: 360),
                       child: _sleepTile(m),
+                    ),
+                    const SizedBox(height: 14),
+                    FadeSlideIn(
+                      delay: const Duration(milliseconds: 440),
+                      child: _workoutsTile(m),
                     ),
                   ],
                 ),
@@ -421,6 +427,43 @@ class _DashboardPageState extends State<DashboardPage>
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _workoutsTile(HealthMonitor m) {
+    final latest = m.workouts.lastOrNull;
+    return GlassCard(
+      glow: Neon.cyan,
+      onTap: () => _open(WorkoutsPage(monitor: m)),
+      child: Row(
+        children: [
+          const Icon(Icons.fitness_center_rounded, color: Neon.cyan),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'WORKOUTS',
+                  style: TextStyle(
+                    fontSize: 11,
+                    letterSpacing: 2,
+                    color: Neon.textDim,
+                  ),
+                ),
+                Text(
+                  latest == null
+                      ? 'None read yet'
+                      : '${m.workouts.length} saved · last ${latest.start.day}/${latest.start.month} '
+                            '${formatDuration(latest.duration)}',
+                  style: const TextStyle(fontSize: 15),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: Neon.textDim),
         ],
       ),
     );
